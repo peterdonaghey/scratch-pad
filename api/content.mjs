@@ -12,6 +12,16 @@ const redis = new Redis({
   token: process.env.KV_REST_API_TOKEN,
 })
 
+// IDs we generate are UUIDs; anything else cannot exist in the store.
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
+
+function json(res, status, body) {
+  res.statusCode = status
+  res.setHeader("Content-Type", "application/json; charset=utf-8")
+  res.setHeader("Cache-Control", "no-store")
+  res.end(JSON.stringify(body))
+}
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*")
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS")
@@ -19,27 +29,25 @@ export default async function handler(req, res) {
 
   if (req.method === "OPTIONS") return res.status(200).end()
   if (req.method !== "GET") {
-    res.writeHead(405, { "Content-Type": "application/json; charset=utf-8" })
-    return res.end(JSON.stringify({ error: "Method not allowed" }))
+    return json(res, 405, { error: "Method not allowed" })
   }
 
-  const qs = new URLSearchParams(req.url.split("?")[1] || "")
-  const id = qs.get("id")
+  const id = new URL(req.url, "http://localhost").searchParams.get("id")
   if (!id) {
-    res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" })
-    return res.end(JSON.stringify({ error: 'Missing "id" parameter' }))
+    return json(res, 400, { error: 'Missing "id" parameter' })
+  }
+  if (!ID_PATTERN.test(id)) {
+    return json(res, 400, { error: "Invalid id" })
   }
 
   try {
     const data = await redis.get(`sp:${id}`)
     if (!data) {
-      res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" })
-      return res.end(JSON.stringify({ error: "Not found" }))
+      return json(res, 404, { error: "Not found" })
     }
-    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
-    res.end(JSON.stringify(data))
+    return json(res, 200, data)
   } catch (err) {
-    res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" })
-    res.end(JSON.stringify({ error: "Internal server error" }))
+    console.error("Redis read error:", err)
+    return json(res, 500, { error: "Internal server error" })
   }
 }

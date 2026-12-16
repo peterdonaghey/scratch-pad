@@ -37,7 +37,7 @@ A clean markdown editor with live preview. Start typing — your content auto-sa
 
 ## Quick start
 
-- Write markdown on the left, see the rendered preview on the right
+- Write markdown in the editor and see the rendered preview alongside
 - Open the **Styles** panel to customize fonts and colors
 - Click **Copy rendered** to paste styled content into any app
 - Click **Export .md** to download the raw markdown
@@ -47,7 +47,7 @@ A clean markdown editor with live preview. Start typing — your content auto-sa
 - Auto-saves to localStorage (500ms debounce)
 - Full style control (fonts, sizes, colors)
 - Path-based sheets: \`/sheet-name\` creates a named scratch pad
-- URL param loading: \`/?md=<encoded-markdown>\` or \`/sheet?md=...\`
+- Shared links: \`/?id=<id>\` loads content saved through the agent API
 - No backend needed — runs entirely in your browser
 `
 

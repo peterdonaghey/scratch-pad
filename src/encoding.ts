@@ -26,7 +26,7 @@ export interface EncodingIssue {
 const LATIN3 = "\\u0126\\u010A\\u011E\\u0134\\u015E\\u015C\\u016C\\u017B\\u015D\\u016D\\u010B\\u0124\\u0135\\u017C"
 const THAI = "\\u0E00-\\u0E7F"
 
-const PATTERNS: Array<{ kind: string; label: string; re: RegExp; mustEmbed?: boolean }> = [
+const PATTERNS: Array<{ kind: string; label: string; re: RegExp }> = [
   {
     kind: "replacement-char",
     label: "Replacement characters (\uFFFD) — text was lost when it was decoded",
@@ -45,8 +45,11 @@ const PATTERNS: Array<{ kind: string; label: string; re: RegExp; mustEmbed?: boo
   },
   {
     kind: "cjk-as-thai",
-    label: "Thai script characters — often CJK bytes misread as Thai (กช, จ)",
-    re: new RegExp(`[${THAI}]+`, "g"),
+    label: "Thai script wedged inside Latin words — often CJK bytes misread as Thai (Skyกช)",
+    // Only a Thai run touching Latin letters is suspicious. Genuine Thai text
+    // (Thai words separated by spaces/punctuation, or an all-Thai document) is
+    // legitimate content and must not raise the corruption warning.
+    re: new RegExp(`[A-Za-z][${THAI}]+|[${THAI}]+[A-Za-z]`, "g"),
   },
 ]
 
@@ -77,11 +80,4 @@ export function findEncodingIssues(text: string): EncodingIssue[] {
   }
 
   return issues
-}
-
-/** One-line summary suitable for a banner. */
-export function summariseIssues(issues: EncodingIssue[]): string {
-  return issues
-    .map((i) => `${i.label} — ${i.count}× (${i.examples.join("  ·  ")})`)
-    .join(" | ")
 }
