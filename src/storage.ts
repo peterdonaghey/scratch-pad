@@ -1,20 +1,82 @@
 import type { ProseConfig, ScratchPadState } from "./types"
-import { STORAGE_KEY, CONTENT_CLASS, DEFAULT_PROSE, WELCOME_MARKDOWN } from "./types"
+import {
+  STORAGE_KEY,
+  CONTENT_CLASS,
+  DEFAULT_PROSE,
+  WELCOME_MARKDOWN,
+  FONT_FAMILIES,
+  MONO_FONTS,
+} from "./types"
+import { parseFrontmatter } from "./frontmatter"
 
 function storageKey(sheetName?: string): string {
   return sheetName ? `${STORAGE_KEY}:${sheetName}` : STORAGE_KEY
+}
+
+const COLOR_HEX = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
+const COLOR_FUNC = /^(?:rgba?|hsla?)\(\s*[0-9a-zA-Z.%\s,/+-]+\)$/
+
+/** True for colour values that are safe to interpolate into generated CSS. */
+export function isValidColor(value: unknown): value is string {
+  if (typeof value !== "string") return false
+  const v = value.trim()
+  return COLOR_HEX.test(v) || COLOR_FUNC.test(v)
+}
+
+function sanitizeColor(value: unknown, fallback: string): string {
+  return isValidColor(value) ? value.trim() : fallback
+}
+
+function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof value === "number" ? value : Number(value)
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(max, Math.max(min, n))
+}
+
+/**
+ * Coerce anything that looks like a ProseConfig into a valid one.
+ * Fonts must come from the known lists and colours must be valid CSS colours,
+ * so a tampered localStorage entry cannot inject rules into the <style> tag.
+ */
+export function sanitizeProseConfig(input: unknown): ProseConfig {
+  const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>
+  const fontFamily =
+    typeof raw.fontFamily === "string" && FONT_FAMILIES.some((f) => f.value === raw.fontFamily)
+      ? raw.fontFamily
+      : DEFAULT_PROSE.fontFamily
+  const monoFont =
+    typeof raw.monoFont === "string" && MONO_FONTS.some((f) => f.value === raw.monoFont)
+      ? raw.monoFont
+      : DEFAULT_PROSE.monoFont
+
+  return {
+    fontFamily,
+    monoFont,
+    textColor: sanitizeColor(raw.textColor, DEFAULT_PROSE.textColor),
+    backgroundColor: sanitizeColor(raw.backgroundColor, DEFAULT_PROSE.backgroundColor),
+    headingColor: sanitizeColor(raw.headingColor, DEFAULT_PROSE.headingColor),
+    linkColor: sanitizeColor(raw.linkColor, DEFAULT_PROSE.linkColor),
+    fontSize: Math.round(clampNumber(raw.fontSize, 10, 28, DEFAULT_PROSE.fontSize)),
+    lineHeight:
+      Math.round(clampNumber(raw.lineHeight, 1.0, 2.5, DEFAULT_PROSE.lineHeight) * 10) / 10,
+    codeBg: sanitizeColor(raw.codeBg, DEFAULT_PROSE.codeBg),
+  }
 }
 
 export function loadFromStorage(sheetName?: string): ScratchPadState | null {
   try {
     const raw = localStorage.getItem(storageKey(sheetName))
     if (!raw) return null
-    const parsed = JSON.parse(raw) as ScratchPadState
-    // validate shape minimally
-    if (typeof parsed.markdown === "string" && parsed.prose && typeof parsed.prose.fontFamily === "string") {
-      return parsed
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== "object") return null
+    const record = parsed as { markdown?: unknown; prose?: unknown; savedAt?: unknown }
+    if (typeof record.markdown !== "string") return null
+    return {
+      markdown: record.markdown,
+      // Fill in / repair anything missing or malformed rather than crashing on it.
+      prose: sanitizeProseConfig(record.prose),
+      savedAt: typeof record.savedAt === "number" ? record.savedAt : undefined,
     }
-    return null
   } catch {
     return null
   }
@@ -38,27 +100,51 @@ export function deleteSheet(sheetName?: string): void {
 
 export function parseNameFromUrl(): string | null {
   // Read name from path: /name-here → "name-here"
-  // Skip empty segments and the root path
-  const path = window.location.pathname.replace(/^\//, "").replace(/\/$/, "")
-  return path || null
+  // Names are stored decoded (matching what the Save prompt accepts) and
+  // percent-encoded in the URL, so decode here — otherwise "my%20notes" and
+  // "my notes" would be two different localStorage keys.
+  const raw = window.location.pathname.replace(/^\/+/, "").replace(/\/+$/, "")
+  if (!raw) return null
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
 }
 
 /** Read the ?id= parameter from the URL (short shared ID via Upstash Redis). */
 export function parseIdFromUrl(): string | null {
-  return new URLSearchParams(window.location.search).get("id")
+  const id = new URLSearchParams(window.location.search).get("id")
+  return id && id.trim() ? id.trim() : null
 }
 
 /**
  * Fetch stored markdown content from the API by its short ID.
- * Used when the URL has ?id= instead of ?md=.
+ * Times out instead of leaving the loading spinner up forever, and validates
+ * the response shape so the caller never stores `undefined` as markdown.
  */
-export async function fetchContentById(id: string): Promise<{ md: string; name: string | null } | null> {
+export async function fetchContentById(
+  id: string,
+): Promise<{ md: string; name: string | null } | null> {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 10_000)
   try {
-    const res = await fetch(`/api/content?id=${encodeURIComponent(id)}`)
+    const res = await fetch(`/api/content?id=${encodeURIComponent(id)}`, {
+      signal: controller.signal,
+    })
     if (!res.ok) return null
-    return await res.json()
+    const data: unknown = await res.json()
+    if (!data || typeof data !== "object") return null
+    const record = data as { md?: unknown; name?: unknown }
+    if (typeof record.md !== "string") return null
+    return {
+      md: record.md,
+      name: typeof record.name === "string" && record.name ? record.name : null,
+    }
   } catch {
     return null
+  } finally {
+    clearTimeout(timeout)
   }
 }
 
@@ -124,17 +210,25 @@ export function listSavedSheets(): SheetInfo[] {
     try {
       const raw = localStorage.getItem(key)
       if (!raw) continue
-      const parsed = JSON.parse(raw) as ScratchPadState
-      if (typeof parsed.markdown !== "string") continue
+      const parsed: unknown = JSON.parse(raw)
+      if (!parsed || typeof parsed !== "object") continue
+      const record = parsed as { markdown?: unknown; savedAt?: unknown }
+      if (typeof record.markdown !== "string") continue
 
       // Skip unnamed sheets that are just the welcome page
-      if (name === null && isWelcomePage(parsed.markdown)) continue
+      if (name === null && isWelcomePage(record.markdown)) continue
+
+      // YAML front matter is metadata, not content — keep it out of the title/snippet.
+      const { body } = parseFrontmatter(record.markdown)
+      const content = body.trim() ? body : record.markdown
 
       results.push({
         name,
-        title: extractTitle(parsed.markdown, name),
-        snippet: extractSnippet(parsed.markdown),
-        savedAt: parsed.savedAt ?? null,
+        title: extractTitle(content, name),
+        snippet: extractSnippet(content),
+        savedAt: typeof record.savedAt === "number" && Number.isFinite(record.savedAt)
+          ? record.savedAt
+          : null,
       })
     } catch {
       // skip unparseable entries
@@ -157,6 +251,8 @@ export function listSavedSheets(): SheetInfo[] {
  * Every rule uses !important to override MDXEditor's internal styles.
  */
 export function proseConfigToCss(config: ProseConfig): string {
+  // Always sanitise before interpolating into CSS: the config may come from
+  // localStorage (user-editable) or an uncontrolled text field.
   const {
     fontFamily,
     monoFont,
@@ -167,7 +263,7 @@ export function proseConfigToCss(config: ProseConfig): string {
     fontSize,
     lineHeight,
     codeBg,
-  } = config
+  } = sanitizeProseConfig(config)
 
   return `
 .${CONTENT_CLASS} {

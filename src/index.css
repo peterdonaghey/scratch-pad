@@ -14,6 +14,7 @@ body {
 
 #root {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
 }
@@ -23,11 +24,14 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
 /* ===== Top bar ===== */
 .topbar {
+  position: relative;
+  z-index: 100;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -100,6 +104,11 @@ body {
   background: #e4e4e4;
 }
 
+:focus-visible {
+  outline: 2px solid #1967d2;
+  outline-offset: 2px;
+}
+
 .btn-danger:hover {
   color: #d93025;
   background: #fce8e6;
@@ -132,6 +141,10 @@ body {
 }
 
 .pane-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 6px 14px;
   font-size: 11px;
   font-weight: 600;
@@ -381,6 +394,7 @@ body {
 .divider {
   width: 5px !important;
   cursor: col-resize !important;
+  touch-action: none !important;
   flex-shrink: 0 !important;
   background: transparent !important;
   position: relative !important;
@@ -514,6 +528,13 @@ body {
   min-width: 0;
   padding: 12px 14px;
   cursor: pointer;
+  display: block;
+  width: 100%;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
 }
 
 .sheet-card-body:hover {
@@ -583,4 +604,264 @@ body {
 .btn-danger-soft:hover {
   background: #fce8e6;
   color: #d93025;
+}
+
+/* ===== Remote loading / error banners ===== */
+.remote-banner {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  background: #f4f7fb;
+  border-bottom: 1px solid #d9e4f2;
+  color: #35506e;
+  font-size: 12.5px;
+}
+
+.remote-banner .loading-dots span {
+  width: 5px;
+  height: 5px;
+}
+
+.remote-error {
+  background: #fdecea;
+  border-bottom-color: #f3c1bb;
+  color: #8a1c13;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.remote-error .btn {
+  color: #8a1c13;
+  border: 1px solid #e3a8a2;
+  background: #fff;
+  flex-shrink: 0;
+}
+
+/* ===== Mobile-only chrome (hidden on desktop) ===== */
+.mobile-tabs,
+.menu-toggle,
+.mobile-menu,
+.mobile-menu-backdrop,
+.pane-hint {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* --- Top bar --- */
+  .topbar {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .topbar-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .app-title {
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+
+  .badge {
+    max-width: 42vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topbar-right {
+    display: none;
+  }
+
+  .menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin-left: 4px;
+    flex-shrink: 0;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    background: #fff;
+    color: #333;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .menu-toggle:hover,
+  .menu-toggle:active {
+    background: #f2f2f2;
+  }
+
+  /* --- Hamburger menu --- */
+  .mobile-menu-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(0, 0, 0, 0.12);
+  }
+
+  .mobile-menu {
+    display: flex;
+    flex-direction: column;
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 8px;
+    right: 8px;
+    z-index: 110;
+    padding: 6px;
+    max-height: calc(100vh - 72px);
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  }
+
+  .menu-item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: #333;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .menu-item:hover,
+  .menu-item:active {
+    background: #f2f2f2;
+  }
+
+  .menu-item-danger {
+    color: #c00;
+  }
+
+  /* --- Edit / Preview tabs --- */
+  .mobile-tabs {
+    display: flex;
+    flex-shrink: 0;
+    background: #fff;
+    border-bottom: 1px solid #e0e0e0;
+  }
+
+  .mobile-tab {
+    flex: 1 1 0;
+    padding: 10px 8px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: #fafafa;
+    color: #777;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+
+  .mobile-tab.active {
+    color: #1967d2;
+    background: #fff;
+    border-bottom-color: #1967d2;
+  }
+
+  /* --- Stacked panes --- */
+  .split-pane {
+    flex-direction: column;
+  }
+
+  .pane {
+    width: auto !important;
+  }
+
+  .pane-edit {
+    border-right: none;
+  }
+
+  .divider {
+    display: none !important;
+  }
+
+  .pane-label {
+    padding: 5px 12px;
+  }
+
+  .md-input {
+    font-size: 16px; /* prevents iOS Safari zoom-on-focus */
+    padding: 12px 14px;
+  }
+
+  .preview {
+    min-height: 0;
+    padding: 12px 14px;
+  }
+
+  /* Edit mode: raw editor is the main view, preview is a 20% strip at the bottom */
+  .split-pane[data-mobile-view="edit"] .pane-edit {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .split-pane[data-mobile-view="edit"] .pane-preview {
+    flex: 0 0 20%;
+    min-height: 0;
+    border-top: 1px solid #e0e0e0;
+    cursor: pointer;
+  }
+
+  .split-pane[data-mobile-view="edit"] .pane-preview .preview {
+    pointer-events: none;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, #000 65%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 65%, transparent 100%);
+  }
+
+  .split-pane[data-mobile-view="edit"] .pane-hint {
+    display: inline;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: #1967d2;
+  }
+
+  /* Preview mode: preview takes the full view, editor hidden */
+  .split-pane[data-mobile-view="preview"] .pane-edit {
+    display: none;
+  }
+
+  .split-pane[data-mobile-view="preview"] .pane-preview {
+    flex: 1 1 auto;
+    min-height: 0;
+    animation: pane-fade 0.18s ease-out;
+  }
+
+  /* --- Panels --- */
+  .panel {
+    width: 100vw;
+  }
+}
+
+@keyframes pane-fade {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
 }

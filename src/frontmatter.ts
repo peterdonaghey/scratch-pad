@@ -25,29 +25,27 @@ interface ParseResult {
  * none is present or parsing fails.
  */
 export function parseFrontmatter(md: string): ParseResult {
-  const normalized = md.replace(/\r\n/g, "\n")
+  // Strip a leading BOM and normalise CRLF so files exported from Windows
+  // editors are recognised too.
+  const normalized = md.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n")
 
-  // Must start with `---\n` (no BOM, no leading whitespace)
-  if (!normalized.startsWith("---\n") && normalized !== "---") {
+  // Opening `---` line, then a closing line that is exactly `---`.
+  // (The old `indexOf("\n---")` also matched "\n----" / "\n--- title".)
+  const match = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(normalized)
+  if (!match) {
+    // No complete front matter block — treat the whole thing as markdown
     return { frontmatter: null, body: md }
   }
-
-  // Find the closing `---` after the opening line
-  const closeIndex = normalized.indexOf("\n---", 4)
-  if (closeIndex === -1) {
-    // No closing delimiter — treat whole thing as normal markdown
-    return { frontmatter: null, body: md }
-  }
-
-  const raw = normalized.slice(4, closeIndex + 1) // includes trailing \n before ---
-  const body = normalized.slice(closeIndex + 5)    // after the closing ---\n
 
   try {
-    const frontmatter = parseYamlBlock(raw)
+    const frontmatter = parseYamlBlock(match[1])
+    const body = normalized.slice(match[0].length)
+    if (Object.keys(frontmatter).length === 0) {
+      return { frontmatter: null, body }
+    }
     return { frontmatter, body }
   } catch {
-    // If YAML parsing fails, treat the front matter as a pre block
-    // so the user can at least see what they wrote
+    // If YAML parsing fails, treat the whole thing as normal markdown
     return { frontmatter: null, body: md }
   }
 }
@@ -59,7 +57,9 @@ export function parseFrontmatter(md: string): ParseResult {
  * copied and pasted into email — no fixed table widths.
  */
 export function renderFrontmatterHtml(data: FrontmatterData): string {
-  const entries = Object.entries(data).filter(([, v]) => v !== null)
+  // Keep null values visible (formatValue renders them as an em dash); the old
+  // filter dropped them silently, making the null branch unreachable dead code.
+  const entries = Object.entries(data)
 
   if (entries.length === 0) return ""
 
@@ -196,6 +196,7 @@ function parseYamlBlock(raw: string): FrontmatterData {
 
 function stripQuotes(s: string): string {
   const trimmed = s.trim()
+  if (trimmed.length < 2) return trimmed
   if (
     (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
     (trimmed.startsWith("'") && trimmed.endsWith("'"))
@@ -223,4 +224,5 @@ function escapeHtml(s: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
 }
